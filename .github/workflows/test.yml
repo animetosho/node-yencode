@@ -33,12 +33,12 @@ jobs:
     name: Test on node ${{ matrix.version }}
     runs-on: ubuntu-latest
     steps:
-      - uses: MatteoH2O1999/setup-python@v3
+      - uses: MatteoH2O1999/setup-python@v7
         with:
           python-version: '2.7'
         if: ${{ matrix.python2 }}
       # older GYP issuing 'rU' open mode, removed in Python 3.11
-      - uses: MatteoH2O1999/setup-python@v3
+      - uses: MatteoH2O1999/setup-python@v7
         with:
           python-version: '3.9'
         if: ${{ matrix.python2 }}
