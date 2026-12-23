@@ -32,6 +32,7 @@ static void free_buffer(char* data, void* _size) {
 //       async processing?
 
 static inline size_t YENC_MAX_SIZE(size_t len, size_t line_size) {
+	if(len == 0) return 0;
 	size_t ret = len * 2    /* all characters escaped */
 		+ 2 /* allocation for offset and that a newline may occur early */
 #if !defined(YENC_DISABLE_AVX256)
@@ -186,15 +187,13 @@ FUNC(EncodeIncr) {
 	bool allocResult = true;
 	unsigned char* result;
 	size_t arg_len = node::Buffer::Length(args[0]);
+	bool doEnd = true;
 	if(args.Length() > 1) {
 		int argp = 1;
 		if(node::Buffer::HasInstance(args[1])) {
 			// grab destination
 			allocResult = false;
 			// check that destination buffer has enough space
-			size_t dest_len = YENC_MAX_SIZE(arg_len, line_size);
-			if(node::Buffer::Length(args[1]) < dest_len)
-				RETURN_ERROR("Destination buffer does not have enough space (use `maxSize` to compute required space)");
 			result = (unsigned char*)node::Buffer::Data(args[1]);
 			argp++;
 		}
@@ -209,12 +208,24 @@ FUNC(EncodeIncr) {
 				if (col > line_size || col < 0)
 					RETURN_ERROR("Column offset cannot exceed the line size and cannot be negative");
 				if (col == line_size) col = 0; // allow this case
+				argp++;
+				
+				if (args.Length() > argp) {
+					doEnd = ARG_TO_BOOL(args[argp]);
+					argp++;
+				}
 			}
 		}
 	}
 #ifdef YENC_NO_EXTERNAL_BUFFER
 	if(allocResult) RETURN_ERROR("Destination buffer must be supplied as buffer allocation isn't enabled in this build");
 #endif
+	
+	if(!allocResult) {
+		size_t dest_len = YENC_MAX_SIZE(arg_len, line_size);
+		if(node::Buffer::Length(args[1]) < dest_len)
+			RETURN_ERROR("Destination buffer does not have enough space (use `maxSize` to compute required space)");
+	}
 	
 	Local<Object> ret = NEW_OBJECT;
 	
@@ -233,7 +244,7 @@ FUNC(EncodeIncr) {
 	}
 #endif
 	
-	size_t len = encode(line_size, &col, (const unsigned char*)node::Buffer::Data(args[0]), result, arg_len, false);
+	size_t len = encode(line_size, &col, (const unsigned char*)node::Buffer::Data(args[0]), result, arg_len, doEnd);
 	
 	SET_OBJ(ret, "written", Integer::New(ISOLATE len));
 #ifndef YENC_NO_EXTERNAL_BUFFER

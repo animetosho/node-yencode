@@ -28,6 +28,8 @@ const uint16_t RapidYenc::escapedLUT[256] = { // escaped sequences for character
 
 
 size_t RapidYenc::do_encode_generic(int line_size, int* colOffset, const unsigned char* HEDLEY_RESTRICT src, unsigned char* HEDLEY_RESTRICT dest, size_t len, int doEnd) {
+	if(len == 0) return 0;
+	
 	unsigned char* es = (unsigned char*)src + len;
 	unsigned char *p = dest; // destination pointer
 	long i = -(long)len; // input position
@@ -107,8 +109,10 @@ size_t RapidYenc::do_encode_generic(int line_size, int* colOffset, const unsigne
 			if (RapidYenc::escapedLUT[c] && c != '.'-42) {
 				memcpy(p, &RapidYenc::escapedLUT[c], sizeof(uint16_t));
 				p += 2;
+				col += 2;
 			} else {
 				*(p++) = c + 42;
+				col++;
 			}
 		}
 		

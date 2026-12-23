@@ -13,9 +13,15 @@ var y = (function() {
 var maxSize = require('./_maxsize');
 
 // slow reference yEnc implementation
-var refYEnc = function(src, line_size, col) {
+var refYEnc = function(src, line_size, col, noEnd) {
 	var ret = [];
 	for (var i = 0; i < src.length; i++) {
+		if(col >= line_size) {
+			ret.push('\r'.charCodeAt(0));
+			ret.push('\n'.charCodeAt(0));
+			col = 0;
+		}
+		
 		var c = (src[i] + 42) & 0xFF;
 		switch(String.fromCharCode(c)) {
 			case '.':
@@ -29,47 +35,49 @@ var refYEnc = function(src, line_size, col) {
 		}
 		ret.push(c);
 		col++;
-		if(col >= line_size) {
-			ret.push('\r'.charCodeAt(0));
-			ret.push('\n'.charCodeAt(0));
-			col = 0;
-		}
-	}
-	
-	// if there's a trailing newline, trim it
-	if(ret[ret.length-2] == '\r'.charCodeAt(0) && ret[ret.length-1] == '\n'.charCodeAt(0)) {
-		ret.pop();
-		ret.pop();
 	}
 	
 	// if the last character is tab/space, escape it
-	if(ret[ret.length-1] == '\t'.charCodeAt(0) || ret[ret.length-1] == ' '.charCodeAt(0)) {
+	if(!noEnd && (ret[ret.length-1] == '\t'.charCodeAt(0) || ret[ret.length-1] == ' '.charCodeAt(0))) {
 		var c = ret[ret.length-1];
 		ret.pop();
 		ret.push('='.charCodeAt(0));
 		ret.push((c+64) & 0xFF);
+		col++;
 	}
 	
-	return toBuffer(ret);
+	return [toBuffer(ret), col];
 };
 var doTest = function(msg, test, expected) {
 	test[0] = toBuffer(test[0]);
 	if(!test[1]) test[1] = 128; // line size
 	if(!test[2]) test[2] = 0; // column offset
 	
-	if(!expected && expected !== '') expected = refYEnc.apply(null, test).toString('hex');
-	else expected = expected.replace(/ /g, '');
+	if(!expected && expected !== '') {
+		expected = refYEnc.apply(null, test);
+		expected[0] = expected[0].toString('hex');
+	}
+	else expected[0] = expected[0].replace(/ /g, '');
 	var actual = y.encode.apply(null, test).toString('hex');
-	if(actual != expected) {
+	if(actual != expected[0]) {
 		console.log('Actual:', actual);
-		console.log('Expect:', expected);
+		console.log('Expect:', expected[0]);
 		console.log('Source:', test[0].toString('hex'));
-		assert.equal(actual, expected, msg);
+		assert.equal(actual, expected[0], msg);
 	}
 	
 	var buf = allocBuffer(maxSize(test[0].length, test[1]));
 	var len = y.encodeTo.apply(null, [test[0], buf].concat(test.slice(1)));
-	assert.equal(buf.slice(0, len).toString('hex'), expected, msg);
+	assert.equal(buf.slice(0, len).toString('hex'), expected[0], msg);
+	
+	actual = y.encodeIncr.apply(null, [test[0], buf].concat(test.slice(1)));
+	assert.equal(buf.slice(0, len).toString('hex'), expected[0], msg);
+	if(actual.col != expected[1]) {
+		console.log('Actual col:', actual.col);
+		console.log('Expect col:', expected[1]);
+		console.log('Source:', test[0].toString('hex'));
+		assert.equal(actual.col, expected[1], msg);
+	}
 };
 
 var range = function(start, end) {
@@ -102,20 +110,20 @@ runLineSizes(function(ls, offs) {
 	var infoStr = ' [ls='+ls+', offs='+offs+']';
 	var b = allocBuffer(256);
 	b.fill(0);
-	doTest('Long no escaping' + infoStr, [b, ls]);
+	doTest('Long no escaping' + infoStr, [b, ls, offs]);
 	b.fill(227);
-	doTest('Long all escaping' + infoStr, [b, ls]);
+	doTest('Long all escaping' + infoStr, [b, ls, offs]);
 	b.fill(4);
-	doTest('Long all dots' + infoStr, [b, ls]);
+	doTest('Long all dots' + infoStr, [b, ls, offs]);
 	b.fill(223);
-	doTest('Long all tabs' + infoStr, [b, ls]);
+	doTest('Long all tabs' + infoStr, [b, ls, offs]);
 });
 
 // case tests
 var padLens = range(0, 35).concat(range(46, 51)).concat(range(62, 67));
 var padding = allocBuffer(128);
 padding.fill(97); // 'a'
-[ ['Empty test', [[]], ''],
+[ ['Empty test', [[]], ['', 0]],
   ['Simple test', [[0,1,2,3,224,4]]],
   ['Partial tab line', [[223, 223, 223]]],
   ['Dot first should escape', [[4,3,224,2,1,0]]],
@@ -123,7 +131,7 @@ padding.fill(97); // 'a'
   ['Short line (2)', [[0,1,224,3,4], 2]],
   ['Short line + offset', [[0,1,2,3,4], 2, 1]],
   ['Short line (2) + offset', [[0,1,224,3,4], 2, 1]],
-  ['Tab & lf around line break', [[223,224], 128, 127], '3d 49 0d 0a 3d 4a'],
+  ['Tab & lf around line break', [[223,224], 128, 127], ['3d 49 0d 0a 3d 4a', 2]],
 ].forEach(function(test) {
 	doTest.apply(null, test);
 	if(test.length == 2) {
