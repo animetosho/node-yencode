@@ -9,39 +9,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        # npx doesn't work on these older versions
-        #- version: '0.10.48'
-        #  gyp_ver: '3.8.0'
-        #  flags: ''
-        #  python2: true
-        #- version: '4.9.1'
-        #  gyp_ver: '4.0.0'
-        #  flags: ''
-        #  python2: true
-        - version: '8.17.0'
-          gyp_ver: '6.1.0'
-          flags: '--trace-warnings'
-          python2: true
         - version: '12.22.12'
           gyp_ver: '8.4.1'
           flags: '--trace-warnings'
-          python2: false
         - version: '20.11.0'
           gyp_ver: '8.4.1'
           flags: '--trace-warnings' #--pending-deprecation --throw-deprecation
-          python2: false
     name: Test on node ${{ matrix.version }}
     runs-on: ubuntu-latest
     steps:
-      - uses: MatteoH2O1999/setup-python@v7
-        with:
-          python-version: '2.7'
-        if: ${{ matrix.python2 }}
       # older GYP issuing 'rU' open mode, removed in Python 3.11
       - uses: MatteoH2O1999/setup-python@v7
         with:
           python-version: '3.9'
-        if: ${{ matrix.python2 }}
       - uses: actions/setup-node@v3
         with:
           node-version: ${{ matrix.version }}
