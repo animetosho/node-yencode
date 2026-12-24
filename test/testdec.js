@@ -93,10 +93,9 @@ var doTest = function(msg, data, expected) {
 		var pre = allocBuffer(i);
 		pre.fill(1);
 		for(var j=0; j<postpad; j++) {
+			var post = allocBuffer(j);
+			post.fill(1);
 			testFuncs.forEach(function(f) {
-				var post = allocBuffer(j);
-				post.fill(1);
-				
 				var testData = Buffer.concat([pre, data, post]);
 				var x;
 				if(expected === undefined) x = f.r(testData).toString('hex');
@@ -155,16 +154,17 @@ doTest('Bad escape, NNTP end sequence', '=\r\n.\r\n');
 doTest('Bad escape, Yenc end sequence', '=\r\n=y');
 
 
+var CHR_EQ = '='.charCodeAt(0);
 // longer tests
 var b = allocBuffer(256);
 b.fill(0);
 doTest('Long no escaping', b);
-b.fill('='.charCodeAt(0));
+b.fill(CHR_EQ);
 doTest('Long all equals', b);
 for(var i=1; i<b.length; i+=2)
 	b[i] = 64;
 doTest('Long all escaped nulls', b);
-b.fill('='.charCodeAt(0));
+b.fill(CHR_EQ);
 for(var i=0; i<b.length; i+=2)
 	b[i] = 64;
 doTest('Long all invalid escaped nulls', b);
@@ -175,6 +175,19 @@ doTest('Long all tabs', b);
 
 // test for past bug in ARMv8 NEON decoder where nextMask wasn't properly compensated for
 doTest('Extra null issue', toBuffer('2e900a4fb6054c9126171cdc196dc41237bb1b76da9191aa5e85c1d2a2a5c638fe39054a210e8c799473cd510541fd118f3904b242a9938558c879238aae1d3bdab32e287cedb820b494f54ffae6dd0b13f73a4a9499df486a7845c612182bcef72a6e50a8e98351c35765d26c605115dc8c5c56a5e3f20ae6da8dcd78536e6d1601eb1fc3ddc774', 'hex'));
+
+// RISC-V carry propagation bug, which could infinite loop when VLEN>=1024
+var b2 = allocBuffer(4096); // RVV kernel only invoked if size > VLEN bytes*4, plus some alignment, so give plenty of room for a few VLENs
+b2.fill(0);
+// trigger carry on an even group boundary
+b2[62] = CHR_EQ;
+b2[63] = CHR_EQ;
+b2[64] = CHR_EQ;
+// fill 3rd 64b mask value with equals, but avoid starting on an even boundary
+for(var i=127; i<192; i++)
+	b2[i] = CHR_EQ;
+doTest('RISC-V carry propagation bug', b2);
+
 
 // random tests
 for(var i=0; i<32; i++) {
